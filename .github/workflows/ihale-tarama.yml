@@ -1,0 +1,52 @@
+# BayerX · İhale Kontrol — Sağlıkbank otomatik tarama
+# Pazartesi ve Çarşamba 07:12 (Türkiye saati) çalışır; Actions sekmesinden elle de tetiklenebilir.
+# Sonuçlar ihale_veri.js / ihale_log.js olarak repoya yazılır, GitHub Pages bunları uygulamaya sunar.
+#
+# Gerekli repo Secrets (Settings → Secrets and variables → Actions):
+#   SB_KULLANICI   Sağlıkbank kullanıcı adı
+#   SB_SIFRE       Sağlıkbank şifresi
+name: Ihale Tarama (Saglikbank)
+
+on:
+  schedule:
+    - cron: "12 4 * * 1,3"      # UTC 04:12 = TR 07:12, Pazartesi(1) ve Çarşamba(3)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ihale-tarama
+  cancel-in-progress: false
+
+jobs:
+  tara:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Bağımlılıklar
+        run: pip install requests beautifulsoup4 cryptography
+
+      - name: Sağlıkbank taraması
+        env:
+          SB_KULLANICI: ${{ secrets.SB_KULLANICI }}
+          SB_SIFRE: ${{ secrets.SB_SIFRE }}
+        run: python tarayici/saglikbank_tara.py
+
+      - name: Sonuçları kaydet
+        run: |
+          git config user.name  "bayerx-tarayici"
+          git config user.email "bayerx-tarayici@users.noreply.github.com"
+          git add ihale_veri.js ihale_log.js
+          if git diff --cached --quiet; then
+            echo "Değişiklik yok."
+          else
+            git commit -m "İhale taraması $(TZ=Europe/Istanbul date '+%Y-%m-%d %H:%M')"
+            git push
+          fi
